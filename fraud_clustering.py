@@ -95,6 +95,57 @@ def plot_elbow(wcss, k_min=1, k_max=10, k_elbow=None):
     plt.show()
 
 
+def plot_wcss_and_derivatives(wcss, k_min=1, k_max=10, k_elbow=None, smooth=False, win=3):
+    """
+    Visualisierung:
+      1) WCSS-Kurve
+      2) Erste Differenz ΔWCSS (Abnahme zwischen benachbarten k-Werten)
+      3) Zweite Differenz d2 (≈ zweite Ableitung / Krümmung)
+    Optionale Glättung (gleitender Durchschnitt), um Rauschen zu reduzieren.
+    """
+    wcss = np.asarray(wcss, dtype=float)
+
+    def moving_avg(x, w):
+        if w <= 1: return x
+        return np.convolve(x, np.ones(w)/w, mode="same")
+
+    wcss_plot = moving_avg(wcss, win) if (smooth and win > 1) else wcss
+    d1 = - np.diff(wcss_plot)                       # Erste Differenz (k_min+1 ... k_max)
+    d2 = np.diff(d1)                              # Zweite Differenz (k_min+2 ... k_max)
+
+    ks_wcss = np.arange(k_min, k_max+1)
+    ks_d1   = np.arange(k_min+1, k_max+1)
+    ks_d2   = np.arange(k_min+2, k_max+1)
+
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4))
+
+    # (1) WCSS
+    axes[0].plot(ks_wcss, wcss_plot, marker='o')
+    axes[0].set_title("WCSS")
+    axes[0].set_xlabel("k")
+    axes[0].set_ylabel("WCSS")
+    if k_elbow is not None:
+        axes[0].axvline(k_elbow, color='tab:red', ls='--', label=f"Elbow (k={k_elbow})")
+        axes[0].legend()
+
+    # (2) Erste Differenz: sollte nach rechts kleiner werden → abnehmender Grenznutzen
+    axes[1].plot(ks_d1, d1, marker='o')
+    axes[1].set_title("ΔWCSS (erste Differenz)")
+    axes[1].set_xlabel("k")
+    axes[1].set_ylabel("ΔWCSS")
+
+    # (3) Zweite Differenz: Minimum ≈ größte Krümmung (Ellenbogen)
+    axes[2].plot(ks_d2, d2, marker='o')
+    axes[2].set_title("zweite Differenz (≈ 2. Ableitung)")
+    axes[2].set_xlabel("k")
+    axes[2].set_ylabel("d2")
+    if k_elbow is not None and k_elbow in ks_d2:
+        axes[2].axvline(k_elbow, color='tab:red', ls='--')
+
+    plt.tight_layout()
+    plt.show()
+
+
 def fit_kmeans(X_scaled, k):
     """
     Trainiert k-Means mit gegebener Clusterzahl k und gibt Modell & Labels zurück.
@@ -243,6 +294,7 @@ if __name__ == "__main__":
     k_elbow = detect_elbow_k(wcss, K_MIN)
     print(f"[Info] Automatisch erkannter Elbow (heuristisch): k = {k_elbow}")
     plot_elbow(wcss, K_MIN, K_MAX, k_elbow)
+    plot_wcss_and_derivatives(wcss, K_MIN, K_MAX, k_elbow, smooth=False, win=3)
 
     # 3) k-Means mit (heuristischem) k trainieren
     k_opt = k_elbow        # ggf. manuell anpassen, z. B. k_opt = 9
